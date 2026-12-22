@@ -1,0 +1,21 @@
+# Benchmark questions for bench/run_bench.py.
+# Format: <scope> | <question>   ("#" lines and blanks are ignored)
+#   scope = "-" or ";"-separated: project=<code> | repos=<a,b|all> | branch=<name>
+# Taken from the source's .logs/librarian.log, whose lines keep only the first
+# ~120 chars of each question; cut-off questions are closed with a minimal
+# ending. No answers copied. The log holds no branch-scoped asks, so the two
+# [branch] lines apply branch=main to otherwise-real questions (synthetic scope).
+#
+# --- single-repo (4) ---
+repos=sierra-vp-harvest-agent | In vp-harvest-agent tasks_service (app/domain/tasks/services.py), is there an enqueue_label function? What model and table does it use?
+project=sierra | In sierra-vp-agentic-consumers crawler-etl, what is the exact claim_tasks SQL? Does it filter by task_type to only claim some task types?
+project=metricon | How does the metricon-pipeline-sml-document-sentiment-labeler work? Specifically how does it claim tasks and batch documents?
+project=echo | In echo-task-builder-service, how are action scripts ("flow of action") generated for a mission? Are there explicit rules?
+# --- branch (2, synthetic branch scope) ---
+repos=sierra-vp-harvest-agent;branch=main | In sierra-vp-harvest-agent services.py, what does delete_investigation do step by step?
+repos=echo-task-builder-service;branch=main | In echo-task-builder-service, how are action scripts ("flow of action") generated for a mission?
+# --- cross-project / cross-repo (4) ---
+project=sierra | What is Sierra? Give me an overview of the project, its architecture, key components, and how the services connect to each other.
+repos=vantage-point-dashboard,vantage-point-backend | How do the Sierra vantage-point-dashboard (frontend) and vantage-point-backend implement edge-based sentiment coloring?
+project=sierra | Describe the exact dispatch contract (what the orchestrator sends to the crawler) and the receiver callback contract.
+repos=all | How does the simulation feature work in vp-dashboard or vantage-point-dashboard? How does time-based filtering work?

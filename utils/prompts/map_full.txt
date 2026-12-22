@@ -1,0 +1,26 @@
+You are maintaining a knowledge base for a code librarian, indexing the repository at .repositories/{{NAME}} (READ-ONLY: never modify, commit, or run it).
+
+TASK 1 — Repository map. Write .knowledge/{{NAME}}/{{NAME}}.md. It MUST begin with this exact YAML frontmatter, filling in the summary (if the summary contains a colon, wrap it in double quotes):
+---
+repo: {{NAME}}
+project: {{PROJ}}
+commit: {{SHA}}
+indexed: {{DATE}}
+mode: full
+patch_chain: 0
+summary: ONE sentence (max 120 chars) describing what this repo is and does
+---
+Then '# {{NAME}}' as the H1 title. Do NOT add any 'Part of project', 'Branches' or 'Connections' lines — those are generated for you.
+Then a markdown body with these sections, in order:
+## Purpose - one short paragraph.
+## Stack - languages, frameworks, notable dependencies.
+## Entry points - the files you would open first, each cited as {{NAME}}/path/to/file.ext:line.
+## Key components - 5 to 12 bullets; each names a component, cites its location as {{NAME}}/path:line, one line on what it does.
+## APIs and contracts - endpoints, message schemas, public interfaces, env/config that OTHER repos would call or depend on, each cited.
+## Where docs live - READMEs, docs/, notable comments or config, cited.
+## Gotchas - non-obvious behavior, footguns, surprising defaults.
+Every concrete claim cites a real {{NAME}}/path:line (plain text, never a [[wikilink]]). Be dense - a map, not a transcript.
+
+{{FACTS}}
+
+Write ONLY .knowledge/{{NAME}}/{{NAME}}.md.

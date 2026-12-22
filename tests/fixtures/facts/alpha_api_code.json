@@ -1,0 +1,54 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "evidence": "alpha_api/app/main.py:6",
+      "generic": true
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders",
+      "evidence": "alpha_api/app/orders.py:8"
+    }
+  ],
+  "http_clients": [],
+  "topics": {
+    "publish": [
+      {
+        "name": "orders.created",
+        "system": "generic",
+        "evidence": "alpha_api/app/orders.py:10"
+      }
+    ],
+    "subscribe": []
+  },
+  "tables": [
+    {
+      "name": "orders",
+      "op": "ddl",
+      "evidence": "alpha_api/migrations/001_create_orders.sql:1"
+    }
+  ],
+  "mcp_servers": [],
+  "symbols": [
+    {
+      "name": "publish",
+      "kind": "function",
+      "path": "app/bus.py",
+      "line": 1
+    },
+    {
+      "name": "health",
+      "kind": "function",
+      "path": "app/main.py",
+      "line": 7
+    },
+    {
+      "name": "create_order",
+      "kind": "function",
+      "path": "app/orders.py",
+      "line": 9
+    }
+  ]
+}

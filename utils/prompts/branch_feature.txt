@@ -1,0 +1,12 @@
+You are maintaining a knowledge base for a code librarian. Summarize the FEATURE BRANCH '{{BR}}' of the repository {{NAME}} as a DELTA against the default branch '{{BASE}}' (map: .knowledge/{{NAME}}/{{NAME}}.md; the checked-out mirror at .repositories/{{NAME}} is read-only). Divergence (behind base, ahead of base) = {{AB}}; merge-base {{MB}}. Commits on the branch not in {{BASE}}:
+{{COMMITS}}
+
+Files changed (git diff --stat {{BASE}}...{{BR}}):
+{{STAT}}
+The unified diff (truncated to 60KB) is in {{DIFF}}; read it.{{UPDATE_CTX}}
+
+Write {{BODY}}. Its FIRST line must be exactly 'SUMMARY: ' plus ONE sentence (max 120 chars) on what the branch does. Then:
+## What changed - the meaningful changes, grouped by theme, with the why where the commits reveal it.
+## Components and contracts touched - APIs, schemas, queues, config, env vars that other repos may depend on.
+## State - work in progress, missing tests, TODOs, risks.
+Cite source as {{NAME}}@{{BR}}/path/to/file.ext:line and commits as {{NAME}}@<hash> (plain text, never a [[wikilink]]). Skip trivia. Write ONLY that file.

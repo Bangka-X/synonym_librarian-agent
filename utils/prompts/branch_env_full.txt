@@ -1,0 +1,14 @@
+You are maintaining a knowledge base for a code librarian. Map the ENVIRONMENT BRANCH '{{BR}}' of the repository {{NAME}}. The branch tree was exported (not checked out) to {{TREE}} — use Read and Glob inside it (Grep may skip it because .knowledge/ is gitignored; if you Grep, pass the directory explicitly), and treat paths relative to that directory as repo paths. The default branch is '{{BASE}}'; its map is .knowledge/{{NAME}}/{{NAME}}.md — read it first so you describe only what is specific to this branch. Divergence facts: (behind base, ahead of base) = {{AB}}; merge-base {{MB}}. Commits on the branch not in {{BASE}}:
+{{COMMITS}}
+
+Files that differ (git diff --stat {{BASE}}...{{BR}}):
+{{STAT}}
+The unified diff (truncated) is in {{DIFF}}.{{UPDATE_CTX}}
+
+Write {{BODY}}. Its FIRST line must be exactly 'SUMMARY: ' plus ONE sentence (max 120 chars). Then these sections:
+## What this branch is - the environment/role it represents and how it relates to {{BASE}} (state plainly if it lags or leads {{BASE}}, with the ahead/behind numbers).
+## Differences from {{BASE}} - behavior, config, versions, infra, deployment that differ, each cited.
+## Entry points and key components - only what is specific to this branch.
+## APIs and contracts - any that differ from {{BASE}}.
+## Gotchas - do not present this branch's behavior as the default branch's.
+Cite source as {{NAME}}@{{BR}}/path/to/file.ext:line (plain text, never a [[wikilink]]). Write ONLY that file.

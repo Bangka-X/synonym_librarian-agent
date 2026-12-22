@@ -17,14 +17,28 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import librarian_core as core  # noqa: E402
 
+def _arg(a, key, default):
+    """Optional argument with an explicit None check (0 and "" are real values)."""
+    v = a.get(key)
+    return default if v is None else v
+
+
 DISPATCH = {
-    "ask_librarian": lambda a: core.ask_librarian(a.get("question"), a.get("repos"), a.get("project")),
+    "ask_librarian": lambda a: core.ask_librarian(a.get("question"), a.get("repos"), a.get("project"),
+                                         a.get("branch"), _arg(a, "depth", "standard")),
     "list_repositories": lambda a: core.list_repositories(),
     "read_project_map": lambda a: core.read_project_map(a.get("project")),
-    "read_repo_map": lambda a: core.read_repo_map(a.get("repo")),
+    "read_repo_map": lambda a: core.read_repo_map(a.get("repo"), a.get("branch")),
     "read_repo_history": lambda a: core.read_repo_history(a.get("repo")),
     "read_connections": lambda a: core.read_connections(),
-    "search_code": lambda a: core.search_code(a.get("pattern"), a.get("repos")),
+    "search_code": lambda a: core.search_code(a.get("pattern"), a.get("repos"), a.get("branch"),
+                                       a.get("path_glob")),
+    "find": lambda a: core.find(a.get("query"), _arg(a, "kind", "any"), a.get("repos"), a.get("branch"),
+                                _arg(a, "limit", 20)),
+    "graph": lambda a: core.graph(a.get("node"), _arg(a, "depth", 1), a.get("edge_types")),
+    "impact": lambda a: core.impact(a.get("node"), _arg(a, "depth", 2)),
+    "branch_status": lambda a: core.branch_status(a.get("repo"), a.get("text")),
+    "workspace": lambda a: core.workspace(a.get("name")),
 }
 
 

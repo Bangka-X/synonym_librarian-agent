@@ -21,16 +21,18 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPOS_DIR="$SCRIPT_DIR/.repositories"
-KNOW_DIR="$SCRIPT_DIR/.knowledge"
-LOGS_DIR="$SCRIPT_DIR/.logs"
-INPUT_FILE="$SCRIPT_DIR/.repos.input"
+# I-13: LIBRARIAN_ROOT is the data root (env wins); code always comes from SCRIPT_DIR.
+export LIBRARIAN_ROOT="${LIBRARIAN_ROOT:-$SCRIPT_DIR}"
+REPOS_DIR="$LIBRARIAN_ROOT/.repositories"
+KNOW_DIR="$LIBRARIAN_ROOT/.knowledge"
+LOGS_DIR="$LIBRARIAN_ROOT/.logs"
+INPUT_FILE="$LIBRARIAN_ROOT/.repos.input"
 SESSION="librarian"
 
 # Central settings (model, sync interval, HTTP host/port, backfill knobs) live in
 # librarian.conf at the repo root; an env var of the same name still wins. Sourced
 # here so init.sh and every script/session it spawns share one config.
-[ -f "$SCRIPT_DIR/librarian.conf" ] && . "$SCRIPT_DIR/librarian.conf"
+[ -f "$LIBRARIAN_ROOT/librarian.conf" ] && . "$LIBRARIAN_ROOT/librarian.conf"
 
 # Sync interval: a positional arg (e.g. `bash init.sh 5m`) wins, else the value
 # from librarian.conf / env (LIBRARIAN_SYNC_INTERVAL), else 15m.

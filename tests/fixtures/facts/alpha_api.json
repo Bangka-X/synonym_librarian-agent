@@ -1,0 +1,61 @@
+{
+  "repo": "alpha_api",
+  "branch": "main",
+  "blobs": {
+    ".env.example": "3f2ba62c15a5187c1e5c8cd59fe70c0a734640a9",
+    "app/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "app/bus.py": "2dabd7238f74db1bdbdbccb766a7a25da54016b1",
+    "app/main.py": "4f5a0cbda0e9bcdcf5f2e6930df469687123203e",
+    "app/orders.py": "41a53fed05089eaa7969946855abc9e9ccf59438",
+    "migrations/001_create_orders.sql": "c4c154d2af05a2d1d80e5dabaff17e0e812eb823",
+    "pyproject.toml": "548daa607d7090115ef2e94564896068fba7fb47"
+  },
+  "tree": {
+    "top_dirs": [
+      "app",
+      "docs",
+      "migrations"
+    ],
+    "file_count": 9,
+    "languages": {
+      "md": 2,
+      "py": 4,
+      "sql": 1,
+      "toml": 1
+    }
+  },
+  "entrypoints": [
+    {
+      "path": "app/main.py",
+      "why": "python entrypoint"
+    }
+  ],
+  "packages": {
+    "publishes": [
+      {
+        "name": "alpha-api",
+        "ecosystem": "pypi",
+        "evidence": "alpha_api/pyproject.toml:2"
+      }
+    ],
+    "depends": [
+      {
+        "name": "fastapi",
+        "ecosystem": "pypi",
+        "version": "",
+        "evidence": "alpha_api/pyproject.toml:4"
+      }
+    ]
+  },
+  "images": {
+    "builds": [],
+    "deploys": []
+  },
+  "services": [],
+  "env": [
+    {
+      "name": "ALPHA_DB_URL",
+      "evidence": "alpha_api/.env.example:1"
+    }
+  ]
+}

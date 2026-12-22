@@ -1,0 +1,22 @@
+You are maintaining a knowledge base for a code librarian. The repository map of {{NAME}} (indexed at {{OLD_SHA}}) must be PATCHED to match the repository at {{SHA}}. The repository is at .repositories/{{NAME}} (READ-ONLY: never modify, commit, or run it).
+
+TASK 1 — Patch the repository map. Write the updated map to .knowledge/{{NAME}}/{{NAME}}.md (the file already exists; its current content is below). Rewrite ONLY the sections the change affects and keep every other byte of the file identical:
+- Do not touch the YAML frontmatter, except that you may reword the summary line if the repo's purpose changed. Leave commit, indexed, mode and patch_chain exactly as they are; they are updated for you.
+- Do not touch the H1 title, the text before the first '## ' heading, or any <!-- vault:... --> block.
+- A section may be rewritten only when it cites one of the changed files below or one of the stale citations below, or when it is Key components, APIs and contracts or Gotchas (new facts land there). Every other section must be copied unchanged, character for character.
+- Fix every stale citation: re-read the file at HEAD (git show HEAD:path) and cite the new location, or drop the claim if it no longer holds. Citations not listed as stale are already correct; leave them.
+- Keep the same section headings and order. Every concrete claim cites a real {{NAME}}/path:line (plain text, never a [[wikilink]]).
+
+Changed files ({{OLD_SHA}}..{{SHA}}):
+{{CHANGED}}
+
+Stale citations (their target was edited, deleted or moved by the change):
+{{STALE}}
+
+Diff of the change (lockfiles excluded, truncated at 40 KB; use git show for more):
+{{DIFF}}
+
+Current map:
+{{MAP}}
+
+Write ONLY .knowledge/{{NAME}}/{{NAME}}.md.

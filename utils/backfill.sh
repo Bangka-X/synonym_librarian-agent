@@ -9,16 +9,24 @@
 # kill, a pause, or a reboot loses no finished work.
 #
 # Stages:
+#   extract       Stage E (no Claude): facts extraction + code graph + matcher + promotion ledger +
+#                 search index for the whole mirror, before any map stage. LIBRARIAN_NO_GRAPH skips the
+#                 extract/graph/matcher part, LIBRARIAN_NO_INDEX the index build.
+#                 BACKFILL_STAGE_E_ONLY=1 stops after it.
 #   stubs         provisional, naming-based stub maps for breadth — auto on a cold
 #                 start, or forced with BACKFILL_STUBS=1 (skip via BACKFILL_NO_STUBS=1)
 #   maps          authoritative per-repo deep maps, paced in batches, priority
 #                 ordered by last commit, run CONC-at-a-time within a batch
 #   aggregate     project overviews + cross-project graph (digest.sh agg-only)
+#   branches      per-branch notes (env: full map, feature: delta; planned by `branches.py plan`),
+#                 paced in batches like the maps; when none are pending it writes
+#                 .knowledge/.branches-enabled so the steady-state sync keeps them
+#                 fresh. Skip with LIBRARIAN_NO_BRANCHES=1.
 #
 # Pause/continue:
 #   bash utils/backfill.sh pause     # park it (keeps the sync loop deferred)
 #   bash utils/backfill.sh resume    # clear the pause / relaunch if stopped
-#   bash utils/backfill.sh status    # pending count, paused/running, log tail
+#   bash utils/backfill.sh status    # pending counts, paused/running, log tail
 #   (hard stop: tmux kill-session -t librarian-backfill; relaunch to resume)
 #
 # Knobs — set persistently in librarian.conf at the repo root, or override per-run
@@ -37,7 +45,10 @@
 set -uo pipefail
 
 UTILS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$UTILS_DIR/.." && pwd)"
+# I-13: LIBRARIAN_ROOT (data root) wins; code (utils/*.py) always comes from this repo.
+ROOT_DIR="${LIBRARIAN_ROOT:-$(cd "$UTILS_DIR/.." && pwd)}"
+export LIBRARIAN_ROOT="$ROOT_DIR"
+VAULT() { python3 "$UTILS_DIR/vault.py" "$@"; }
 REPOS_DIR="$ROOT_DIR/.repositories"
 KNOW_DIR="$ROOT_DIR/.knowledge"
 LOGS_DIR="$ROOT_DIR/.logs"
@@ -63,6 +74,7 @@ detect_cores() {
 # to every stage. Knobs are read at startup — change a value, then restart the
 # backfill for it to take effect (it resumes safely, skipping mapped repos).
 [ -f "$ROOT_DIR/librarian.conf" ] && . "$ROOT_DIR/librarian.conf"
+export LIBRARIAN_CLAUDE_BIN="${LIBRARIAN_CLAUDE_BIN:-claude}"   # conf-only value must reach claude_run.py
 
 CONC="${BACKFILL_CONCURRENCY:-$(detect_cores)}"
 [ "$CONC" -gt 10 ] && CONC=10           # hard cap, regardless of conf/env, to spare usage limits
@@ -73,15 +85,14 @@ STUB_BATCH="${BACKFILL_STUB_BATCH:-12}";  [ "$STUB_BATCH" -lt 1 ] && STUB_BATCH=
 RETRIES="${BACKFILL_RETRIES:-3}"
 MODEL="${LIBRARIAN_MODEL:-sonnet}"        # passed to `claude --model`
 # Policy: never Opus. Any opus value (alias or full id) is downgraded to sonnet,
-# and sonnet runs at low effort (haiku takes no effort flag).
+# and sonnet runs at low effort (haiku takes no effort flag; claude_run.py applies both).
 case "$MODEL" in *[Oo]pus*) MODEL=sonnet ;; esac
-EFFORT_ARGS=(); case "$MODEL" in *[Hh]aiku*) ;; *) EFFORT_ARGS=(--effort low) ;; esac
 
 # --- needs_map: mirror digest.sh's skip rule (missing/provisional/stale) ------
 needs_map() {
-  local r="$1" f="$KNOW_DIR/$1/index.md" sha
+  local r="$1" f="$KNOW_DIR/$1/$1.md" sha
   [ -f "$f" ] || return 0
-  [ -f "$KNOW_DIR/$1/decisions.md" ] || return 0
+  [ -f "$KNOW_DIR/$1/$1.decisions.md" ] || return 0
   grep -q '^provisional: true$' "$f" && return 0
   # An empty repo (no commits / unborn HEAD) has no resolvable sha. digest.sh maps
   # it with `commit: unknown` and skips on that; mirror it here with the same
@@ -91,7 +102,10 @@ needs_map() {
   grep -q "^commit: ${sha}\$" "$f" || return 0
   return 1
 }
-needs_stub() { [ ! -f "$KNOW_DIR/$1/index.md" ]; }
+needs_stub() { [ ! -f "$KNOW_DIR/$1/$1.md" ]; }
+
+# Branch notes still to write (env/feature branches new or moved since last note).
+needs_branches() { [ -n "$(python3 "$UTILS_DIR/branches.py" plan "$1" 2>/dev/null)" ]; }
 
 # Pending repos that still need a deep map, newest-commit first (priority).
 pending_repos() {
@@ -126,11 +140,13 @@ cmd_resume() {
 cmd_status() {
   local repos=()
   for p in "$REPOS_DIR"/*/; do [ -d "${p}.git" ] && repos+=("$(basename "$p")"); done
-  local total=${#repos[@]} pend=0 r
+  local total=${#repos[@]} pend=0 bpend=0 r
   for r in "${repos[@]}"; do needs_map "$r" && pend=$((pend + 1)); done
+  for r in "${repos[@]}"; do [ -f "$KNOW_DIR/$r/$r.md" ] && needs_branches "$r" && bpend=$((bpend + 1)); done
   echo "repos:        $total"
   echo "need mapping: $pend"
   echo "done:         $((total - pend))"
+  echo "need branches: $bpend repos$([ -f "$KNOW_DIR/.branches-enabled" ] && echo ' (steady-state branch sync ON)')"
   if [ -f "$PAUSE_FLAG" ]; then echo "state:        PAUSED"; fi
   local pid=""; [ -f "$LOCK" ] && pid="$(cat "$LOCK" 2>/dev/null || true)"
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -152,13 +168,11 @@ esac
 # ============================================================================
 # run
 # ============================================================================
-if ! command -v claude >/dev/null 2>&1; then
-  echo "error: the 'claude' CLI is not on PATH." >&2
-  exit 1
-fi
 unset ANTHROPIC_API_KEY            # force subscription auth (no metered API)
 cd "$ROOT_DIR"
 mkdir -p "$KNOW_DIR" "$LOGS_DIR"
+# Refuse to build into a legacy-layout vault (would mix old and new filenames).
+VAULT ensure || exit $?
 
 # Mirror all output to the log so progress is visible without attaching tmux.
 exec > >(tee -a "$LOG_FILE") 2>&1
@@ -188,12 +202,15 @@ progress() {   # $1=phase  $2=total  $3=message
 # --- Bounded-parallel runner -------------------------------------------------
 parallel_map() {
   local max="$1" func="$2"; shift 2
-  local item
+  local item pid pids=()
   for item in "$@"; do
     "$func" "$item" &
+    pids+=("$!")
     while [ "$(jobs -rp | wc -l)" -ge "$max" ]; do wait -n 2>/dev/null || true; done
   done
-  wait
+  # Wait for the workers by pid: a bare `wait` also waits for the `>(tee ...)` log process substitution
+  # (bash 5.2), which only ends when the script does, and would hang forever.
+  for pid in "${pids[@]+"${pids[@]}"}"; do wait "$pid" 2>/dev/null || true; done
 }
 
 # Sleep in short slices so a pause takes effect promptly (and so we never block
@@ -244,6 +261,68 @@ echo " need mapping: ${pend_total}   batch: ${BATCH}   pace: $((PACE/60))min   c
 echo "=============================================================="
 
 # ============================================================================
+# Stage E — facts, graph, matcher, promotion, search index (NO Claude). Runs before every map stage so the
+# map prompts carry the facts pack and the aggregation has a graph to read. Cheap and idempotent.
+# ============================================================================
+stage_e_extract() {      # $1=repo: default-branch facts, then each watched branch whose facts are missing/moved
+  local b ok=1
+  PYTHONPATH="$UTILS_DIR${PYTHONPATH:+:$PYTHONPATH}" python3 -m extract "$1" >/dev/null 2>&1 || ok=0
+  if [ -z "${LIBRARIAN_NO_BRANCHES:-}" ]; then
+    while IFS= read -r b; do
+      [ -n "$b" ] || continue
+      PYTHONPATH="$UTILS_DIR${PYTHONPATH:+:$PYTHONPATH}" python3 -m extract "$1" --branch "$b" >/dev/null 2>&1 || ok=0
+    done < <(PYTHONPATH="$UTILS_DIR${PYTHONPATH:+:$PYTHONPATH}" python3 -c '
+import json, sys
+import branches, extract, vault
+repo = sys.argv[1]
+default = vault.default_branch(repo) or ""
+for w in branches.watched(repo):
+    b = w.ref.split("/", 1)[1]
+    if b == default:
+        continue
+    try:
+        sha = json.load(open(extract.facts_path(repo, b))).get("sha")
+    except (OSError, ValueError):
+        sha = None
+    if sha != w.sha:
+        print(b)
+' "$1" 2>/dev/null)
+  fi
+  [ "$ok" -eq 1 ] && progress E "$E_TOTAL" "ok   facts $1" || progress E "$E_TOTAL" "FAIL facts $1"
+}
+
+echo
+echo "### Stage E — facts, graph, promotion, index (no Claude) ###"
+if [ -z "${LIBRARIAN_NO_GRAPH:-}" ]; then
+  E_TOTAL=${#repos[@]}
+  parallel_map "$CONC" stage_e_extract "${repos[@]}"
+  python3 "$UTILS_DIR/graph.py" build || echo "  (graph build failed)"
+  python3 "$UTILS_DIR/matcher.py" run || echo "  (matcher failed)"
+  # Auto-enroll missing workspace members into .repos.input (no-op unless WORKSPACE_AUTO_ENROLL=1; idempotent).
+  python3 "$UTILS_DIR/workspace.py" enroll || echo "  (workspace enroll failed)"
+else
+  echo "  (LIBRARIAN_NO_GRAPH set: extract/graph/matcher skipped)"
+fi
+python3 "$UTILS_DIR/promotion.py" build || echo "  (promotion build failed)"
+if [ -z "${LIBRARIAN_NO_INDEX:-}" ]; then
+  python3 "$UTILS_DIR/index.py" build || echo "  (index build failed)"
+else
+  echo "  (LIBRARIAN_NO_INDEX set: index build skipped)"
+fi
+if [ -n "${BACKFILL_STAGE_E_ONLY:-}" ]; then
+  echo "stage E done (BACKFILL_STAGE_E_ONLY set)."
+  exit 0
+fi
+
+# Every stage after E calls Claude, so the binary is checked here, never before Stage E (which is Claude-free
+# and must work on a machine without the CLI).
+CLAUDE_BIN="${LIBRARIAN_CLAUDE_BIN:-claude}"
+if ! command -v "${CLAUDE_BIN%% *}" >/dev/null 2>&1; then
+  echo "error: the '${CLAUDE_BIN%% *}' CLI (LIBRARIAN_CLAUDE_BIN) is not on PATH." >&2
+  exit 1
+fi
+
+# ============================================================================
 # (optional) Stage A — provisional stubs for breadth  (BACKFILL_STUBS=1)
 # ============================================================================
 claude_try() {   # retry transient failures; $@ = full claude invocation
@@ -259,21 +338,17 @@ stage_a_stubs() {        # $1=project  $2=comma-separated repo names
   local proj="$1" csv="$2"
   local todo=(); IFS=',' read -r -a todo <<< "$csv"
   local stub_list; stub_list="$(printf '%s, ' "${todo[@]}")"
-  local multi=""; [ "$(set -- ${PROJ_MEMBERS[$proj]}; echo $#)" -ge 2 ] && multi=1
-  local a_uplink=""
-  [ -n "$multi" ] && a_uplink="
-Then a line: Part of project **${proj}** — [project overview](../${proj}/overview.md)."
   local APROMPT="You are a code librarian doing a FAST first-pass over the '${proj}' project, writing PROVISIONAL stub maps before deep indexing. Stub these members: ${stub_list}. For EACH, look ONLY at cheap signals under .repositories/<repo>/ — the README (top), the top-level file/folder listing (Glob), and any dependency manifest. Do NOT read source deeply.
 
-For each member <repo>, write .knowledge/<repo>/index.md beginning EXACTLY with:
+For each member <repo>, write .knowledge/<repo>/<repo>.md beginning EXACTLY with:
 ---
 repo: <repo>
 project: ${proj}
 indexed: ${DATE}
 provisional: true
-summary: ONE sentence (max 120 chars) best-guess from the name and README
+summary: ONE sentence (max 120 chars) best-guess from the name and README (wrap it in double quotes if it contains a colon)
 ---
-Then '# <repo>' as an H1 title.${a_uplink}
+Then '# <repo>' as an H1 title. Do NOT add any 'Part of project' line — it is generated for you.
 Then a SHORT body:
 ## Purpose
 1-2 sentences, best guess.
@@ -284,8 +359,14 @@ Decode the name parts (project / component / target, split on _ and -) and their
 ## Status
 Provisional stub from first fetch — full deep map pending.
 
-Write ONLY the .knowledge/<repo>/index.md files listed. Mark uncertainty honestly."
-  claude_try claude -p "$APROMPT" --model "$MODEL" "${EFFORT_ARGS[@]}" --allowedTools "Read,Grep,Glob,Write"
+Write ONLY the .knowledge/<repo>/<repo>.md files listed. Mark uncertainty honestly."
+  # Ledger kind: I-10 has no stub kind, so the provisional stub pass is booked as map_full.
+  claude_try python3 "$UTILS_DIR/claude_run.py" --kind map_full --model "$MODEL" \
+      --tools "Read,Grep,Glob,Write" -- "$APROMPT" \
+    || return 1
+  local m
+  for m in "${todo[@]}"; do [ -f "$KNOW_DIR/$m/$m.md" ] && VAULT normalize map "$m"; done
+  return 0
 }
 
 stage_a_worker() {       # $1 = 'proj|csv'
@@ -302,7 +383,7 @@ stage_a_worker() {       # $1 = 'proj|csv'
 # BACKFILL_NO_STUBS=1 suppresses the cold-start auto-trigger (go straight to maps).
 cold_start=1
 for r in "${repos[@]}"; do
-  [ -f "$KNOW_DIR/$r/index.md" ] && { cold_start=0; break; }
+  [ -f "$KNOW_DIR/$r/$r.md" ] && { cold_start=0; break; }
 done
 stub_reason=""
 if [ -n "${BACKFILL_STUBS:-}" ]; then
@@ -391,10 +472,57 @@ while :; do
   paced_sleep "$PACE"
 done
 
+# ============================================================================
+# Stage D — branch notes, PACED in batches (skip: LIBRARIAN_NO_BRANCHES=1)
+# ============================================================================
+# Pending work comes from `branches.py plan` (I-2 rows: branch kind sha base mode old canonical alias_of);
+# DIGEST_BRANCHES_ONLY digest calls write the notes from those same rows. Env branches (production, staging, ...) get a full map, recent feature branches a
+# delta against the default branch. This is the bulk first build (hundreds of small
+# Claude turns), so it runs here, paced like Stage B, not inline in the sync loop.
+# When nothing is left pending it writes .branches-enabled, after which the normal
+# sync (digest.sh) keeps branch notes fresh incrementally.
+stage_d_repo() {
+  if DIGEST_BRANCHES_ONLY=1 bash "$UTILS_DIR/digest.sh" "$1" >/dev/null 2>&1; then
+    progress D "$D_TOTAL" "ok   $1"; return 0
+  fi
+  progress D "$D_TOTAL" "FAIL $1"; return 1
+}
+
+if [ -z "${LIBRARIAN_NO_BRANCHES:-}" ]; then
+  echo
+  echo "### Stage D — branch notes (batch ${BATCH}, conc ${CONC}, ${PACE}s between) ###"
+  declare -A d_tries
+  dcycle=0
+  while :; do
+    park_if_paused
+    dpending=()
+    for r in "${repos[@]}"; do
+      [ -f "$KNOW_DIR/$r/$r.md" ] || continue
+      [ "${d_tries[$r]:-0}" -ge "$RETRIES" ] && continue     # give up on a repo that keeps failing
+      needs_branches "$r" && dpending+=("$r")
+    done
+    [ "${#dpending[@]}" -eq 0 ] && break
+    dcycle=$((dcycle + 1))
+    dbatch=("${dpending[@]:0:$BATCH}")
+    D_TOTAL=${#dbatch[@]}
+    rm -f "$PROG_DIR/D"
+    echo "[$(date '+%T')] branch cycle ${dcycle}: ${#dpending[@]} repos pending — doing ${#dbatch[@]} now"
+    for r in "${dbatch[@]}"; do d_tries[$r]=$(( ${d_tries[$r]:-0} + 1 )); done
+    parallel_map "$CONC" stage_d_repo "${dbatch[@]}"
+    if [ "${#dpending[@]}" -gt "${#dbatch[@]}" ]; then
+      echo "[$(date '+%T')] branch cycle ${dcycle} done; pacing $((PACE/60))min"
+      paced_sleep "$PACE"
+    fi
+  done
+  VAULT sync
+  : > "$KNOW_DIR/.branches-enabled"
+  echo "branch notes up to date — steady-state branch sync enabled."
+fi
+
 # --- Report ------------------------------------------------------------------
 mapped=0 provisional=0 missing=0
 for r in "${repos[@]}"; do
-  f="$KNOW_DIR/$r/index.md"
+  f="$KNOW_DIR/$r/$r.md"
   if [ ! -f "$f" ]; then missing=$((missing + 1))
   elif grep -q '^provisional: true$' "$f"; then provisional=$((provisional + 1))
   else mapped=$((mapped + 1)); fi

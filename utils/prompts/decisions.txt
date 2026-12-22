@@ -1,0 +1,4 @@
+Repo {{NAME}} — decision-log entry. Write .knowledge/{{NAME}}/.pending-entry.md with ONE new entry (it will be prepended to the existing log; do NOT include older entries). {{DECISION_BLOCK}}
+Format the entry exactly as:
+{{ENTRY_HEAD}}
+Then 2-6 bullets capturing the MEANINGFUL changes and the decision/rationale behind them — new features, refactors, migrations, breaking API/schema changes, notable dependency or infra changes — explaining the *why* where the commits or diff reveal it. Cite commit hashes as {{NAME}}@<hash> and source as {{NAME}}/path:line. Skip pure trivia (formatting, typos, lockfile noise); if everything is trivial, write a single bullet saying so. Terse and high-signal.

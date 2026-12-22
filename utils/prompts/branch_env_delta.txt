@@ -1,0 +1,17 @@
+You are maintaining a knowledge base for a code librarian. Describe ONLY what the environment branch '{{BR}}' (role: {{CANONICAL}}) of the repository {{NAME}} changes against '{{BASE}}'. Do not remap the whole repo: the default branch's map is .knowledge/{{NAME}}/{{NAME}}.md and already covers everything shared. The branch tree was exported (not checked out) to {{TREE}} — use Read and Glob inside it only to confirm details of the changed files (Grep may skip it because .knowledge/ is gitignored; if you Grep, pass the directory explicitly); paths relative to that directory are repo paths. Focus on the diff file {{DIFF}}.
+
+Divergence (behind {{BASE}}, ahead of {{BASE}}) = {{AB}}; merge-base {{MB}}. State this plainly: if the branch lags or leads {{BASE}}, say so with the numbers. Commits on the branch not in {{BASE}}:
+{{COMMITS}}
+
+Files that differ (git diff --stat {{BASE}}...{{BR}}):
+{{STAT}}
+The unified diff (truncated, lockfiles and minified files left out) is in {{DIFF}}.{{UPDATE_CTX}}
+
+Pending promotion toward production (may be empty):
+{{PROMOTION}}
+
+Write {{BODY}}. Its FIRST line must be exactly 'SUMMARY: ' plus ONE sentence (max 120 chars). Then these sections:
+## What differs - behavior, config, versions, infra, deployment that differ from {{BASE}}, each cited.
+## Promotion - what is pending toward production, taken from the Pending promotion block; omit details you cannot support, and leave the section short if the block is empty.
+## Gotchas - do not present this branch's behavior as the default branch's.
+Cite source as {{NAME}}@{{BR}}/path/to/file.ext:line (plain text, never a [[wikilink]]). Write ONLY that file.

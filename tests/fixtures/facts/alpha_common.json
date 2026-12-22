@@ -1,0 +1,37 @@
+{
+  "repo": "alpha_common",
+  "branch": "main",
+  "blobs": {
+    "alpha_common/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "alpha_common/money.py": "1bf1b849e8b4324f12da661c8892a0b077d9eea1",
+    "pyproject.toml": "901834e7f3cb3a43a4bc0c93a8946a50dfbeef63"
+  },
+  "tree": {
+    "top_dirs": [
+      "alpha_common"
+    ],
+    "file_count": 4,
+    "languages": {
+      "md": 1,
+      "py": 2,
+      "toml": 1
+    }
+  },
+  "entrypoints": [],
+  "packages": {
+    "publishes": [
+      {
+        "name": "alpha-common",
+        "ecosystem": "pypi",
+        "evidence": "alpha_common/pyproject.toml:2"
+      }
+    ],
+    "depends": []
+  },
+  "images": {
+    "builds": [],
+    "deploys": []
+  },
+  "services": [],
+  "env": []
+}

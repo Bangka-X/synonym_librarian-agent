@@ -23,7 +23,9 @@
 #
 set -uo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# I-13: LIBRARIAN_ROOT is the data root (env wins); defaults to this repo.
+ROOT_DIR="${LIBRARIAN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+export LIBRARIAN_ROOT="$ROOT_DIR"
 
 SESSIONS=(librarian librarian-backfill librarian-http librarian-feed)
 

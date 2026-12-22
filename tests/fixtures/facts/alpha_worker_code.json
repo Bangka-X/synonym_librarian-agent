@@ -1,0 +1,36 @@
+{
+  "routes": [],
+  "http_clients": [
+    {
+      "method": "POST",
+      "target": "/v1/orders",
+      "evidence": "alpha_worker/worker/consumer.py:8"
+    }
+  ],
+  "topics": {
+    "publish": [],
+    "subscribe": [
+      {
+        "name": "orders.created",
+        "system": "generic",
+        "evidence": "alpha_worker/worker/consumer.py:6"
+      }
+    ]
+  },
+  "tables": [],
+  "mcp_servers": [],
+  "symbols": [
+    {
+      "name": "BASE",
+      "kind": "const",
+      "path": "worker/consumer.py",
+      "line": 3
+    },
+    {
+      "name": "on_order",
+      "kind": "function",
+      "path": "worker/consumer.py",
+      "line": 7
+    }
+  ]
+}

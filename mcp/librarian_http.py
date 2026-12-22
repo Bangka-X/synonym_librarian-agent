@@ -84,7 +84,8 @@ mcp = FastMCP("librarian", host=HOST, port=PORT, transport_security=_security,
 
 @mcp.tool()
 def ask_librarian(question: str, project: str | None = None,
-                  repos: list[str] | None = None) -> str:
+                  repos: list[str] | None = None, branch: str | None = None,
+                  depth: str = "standard") -> str:
     """Ask a natural-language question about the organization's repositories and get a
     synthesized answer with citations (repo/path/file:line). Use for explanations, an
     API/contract, how something works, or anything spanning repos. Costs a Claude turn the
@@ -92,8 +93,9 @@ def ask_librarian(question: str, project: str | None = None,
     cache as long as the repos it depends on haven't changed since — safe to retry the same
     question after a client-side timeout. To just locate code, prefer search_code. If you know
     the project code you're working on (e.g. 'acme', 'globex'), pass it as `project` to scope
-    and speed up the answer."""
-    return core.ask_librarian(question, repos, project)
+    and speed up the answer. Pass `branch` (e.g. 'production', 'staging') to ask about a
+    non-default branch; the answer then names the branch and cites repo@branch/path:line."""
+    return core.ask_librarian(question, repos, project, branch, depth)
 
 
 @mcp.tool()
@@ -116,13 +118,14 @@ def read_project_map(project: str) -> str:
 
 
 @mcp.tool()
-def read_repo_map(repo: str | None = None) -> str:
+def read_repo_map(repo: str | None = None, branch: str | None = None) -> str:
     """Return a curated, pre-distilled map of the codebase: with no argument, the top-level
     index of all repos; with a repo name, that repo's overview — purpose, entry points, key
     components, APIs/contracts, where docs live, and gotchas, each with repo/path:line
-    pointers. Cheap (no Claude turn). Read this FIRST to orient and locate the right files,
-    then search_code/ask_librarian to dig in."""
-    return core.read_repo_map(repo)
+    pointers. With `branch`, return that branch's note instead (env branches: a full map;
+    feature branches: a delta vs the default branch). Cheap (no Claude turn). Read this FIRST to
+    orient and locate the right files, then search_code/ask_librarian to dig in."""
+    return core.read_repo_map(repo, branch)
 
 
 @mcp.tool()
@@ -144,11 +147,47 @@ def read_connections() -> str:
 
 
 @mcp.tool()
-def search_code(pattern: str, repos: list[str] | None = None) -> str:
+def search_code(pattern: str, repos: list[str] | None = None, branch: str | None = None,
+                path_glob: str | None = None) -> str:
     """Raw grep across the mirrored repos. Returns matching repo/path:line locations with
     snippets (capped at 50). Cheap (no Claude turn). Use to find where something lives when
-    you'll read it yourself; use ask_librarian for synthesis."""
-    return core.search_code(pattern, repos)
+    you'll read it yourself; use ask_librarian for synthesis. With `branch`, greps that branch
+    via git (no checkout) and returns repo@branch/path:line."""
+    return core.search_code(pattern, repos, branch, path_glob)
+
+
+@mcp.tool()
+def find(query: str, kind: str = "any", repos: list[str] | None = None,
+         branch: str | None = None, limit: int = 20) -> str:
+    """Free (no Claude turn) ranked lookup over notes, symbols and file paths; returns locate
+    hints with citations. kind: any|note|symbol|path."""
+    return core.find(query, kind, repos, branch, limit)
+
+
+@mcp.tool()
+def graph(node: str, depth: int = 1, edge_types: list[str] | None = None) -> str:
+    """Free (no Claude turn): typed edges around a graph node such as 'repo:alpha_api'."""
+    return core.graph(node, depth, edge_types)
+
+
+@mcp.tool()
+def impact(node: str, depth: int = 2) -> str:
+    """Free (no Claude turn): what depends on a node, up to `depth` hops, grouped by repo."""
+    return core.impact(node, depth)
+
+
+@mcp.tool()
+def branch_status(repo: str | None = None, text: str | None = None) -> str:
+    """Free (no Claude turn): promotion status between environment branches of a repo, or which
+    watched branches contain a commit (`text` = sha prefix or text in commit subjects)."""
+    return core.branch_status(repo, text)
+
+
+@mcp.tool()
+def workspace(name: str | None = None) -> str:
+    """Free (no Claude turn): a workspace's members, plans, contracts, agent setup and memories;
+    with no name, the list of workspaces."""
+    return core.workspace(name)
 
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
